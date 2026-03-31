@@ -12,13 +12,8 @@ big-endian length prefix when using TCP.
   TouchDesigner ──UDP──>│             │──TCP/OSC──> NADIA :18033
   QLab          ──UDP──>│  bridge.py  │
   TouchOSC      ──UDP──>│             │<──TCP/OSC── NADIA replies
-                        └──────┬──────┘
-                               │ UDP
-                               ▼
-                      your controllers (replies)
-
-Dependencies:
-    pip install python-osc
+                        └──────-──────┘
+        
 
 Usage:
     python bridge.py
@@ -67,9 +62,9 @@ from pythonosc import dispatcher, osc_server, udp_client
 from pythonosc.osc_message_builder import OscMessageBuilder
 from pythonosc.osc_message import OscMessage
 
-# ---------------------------------------------------------------------------
-# Defaults — edit these for your setup
-# ---------------------------------------------------------------------------
+
+# Defaults
+
 DEFAULT_NADIA_HOST   = "127.0.0.1"   # Virtual NADIA runs locally
 DEFAULT_NADIA_PORT   = 28133 #18033         # CueStation's OSC server port
 DEFAULT_LISTEN_PORT  = 9000          # UDP port this bridge listens on
@@ -85,16 +80,13 @@ logging.basicConfig(
 log = logging.getLogger("nadia_bridge")
 
 
-# ===========================================================================
-# TCP connection to CueStation (OSC-over-TCP)
-# ===========================================================================
+
 # CueStation's OSC-over-TCP framing is very simple:
 #
 #   [4 bytes, big-endian uint32]  length of the OSC packet that follows
 #   [N bytes]                     the OSC packet itself (standard OSC encoding)
 #
-# The OSC packet inside is completely standard — python-osc
-# builds and parses it for us. We just wrap it in that length prefix.
+
 
 class NadiaConnection:
     """
@@ -115,10 +107,7 @@ class NadiaConnection:
         self._lock = threading.Lock()   # protects self._sock
         self._running = False
 
-    # -----------------------------------------------------------------------
-    # Public API
-    # -----------------------------------------------------------------------
-
+  
     def start(self):
         """Start the background connect+receive thread."""
         self._running = True
@@ -170,9 +159,6 @@ class NadiaConnection:
                 self._sock = None
                 return False
 
-    # -----------------------------------------------------------------------
-    # Internal: connect loop and receive loop
-    # -----------------------------------------------------------------------
 
     def _connect_loop(self):
         """Runs in a background thread. Connects, then receives until disconnect."""
@@ -225,7 +211,7 @@ class NadiaConnection:
 
             packet_len, = struct.unpack(">I", length_bytes)
 
-            # Basic sanity check — OSC packets shouldn't be huge
+            # OSC packets shouldn't be huge
             if packet_len == 0 or packet_len > 1_000_000:
                 log.warning("Unexpected packet length %d — dropping connection", packet_len)
                 break
@@ -256,9 +242,6 @@ class NadiaConnection:
             log.error("Failed to parse OSC from NADIA: %s", e)
 
 
-# ===========================================================================
-# The Bridge
-# ===========================================================================
 
 class NadiaOscBridge:
     """
@@ -314,15 +297,10 @@ class NadiaOscBridge:
         """
         Called for every OSC message arriving from a controller.
 
-        Addresses are parsed so that you can encode the CueStation control
-        point directly in the OSC path, with a single value argument.
-        This is much friendlier for TouchDesigner, QLab, and TouchOSC.
 
         Format:
             /nadia/<command>/<control point path>   <value>
 
-        The control point path segments are joined with spaces to produce
-        the CueStation human-readable address string.
 
         Examples:
             /nadia/set/Input/1/Level        -10.0
@@ -345,11 +323,7 @@ class NadiaOscBridge:
             /nadia/ping         → /ping
             /nadia/recall   0 42 → /recall  0  42
 
-        Commands that need a control point string but you still want to
-        send it as a string argument also still work — if the first arg
-        is already a string, it's used as the control point address and
-        the path portion is ignored:
-            /nadia/set   "Input 1 Level"  -10.0   (old style, still valid)
+       
         """
         log.debug("← Controller  %s %s", address, args)
 
